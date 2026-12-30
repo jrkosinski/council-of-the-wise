@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
 import sys
@@ -97,6 +98,69 @@ def test_what_it_doesnt_know_is_an_error_and_it_goes_on(records: Path) -> None:
     codes = [reply.get("error", {}).get("code") for reply in replies]
     assert codes == [-32700, -32601, -32602, None]
     assert replies[-1]["result"] == {}
+
+
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        ("null", -32600),
+        ("7", -32600),
+        ('"identity"', -32600),
+        ("[1]", -32600),
+        ('{"id": 1, "method": "tools/call", "params": [1]}', -32602),
+        ('{"id": 1, "method": "initialize", "params": "x"}', -32602),
+        ('{"id": 1, "method": "tools/call", "params": {"name": "read", "arguments": "x"}}', -32602),
+        ('{"id": 1, "method": "tools/call", "params": {"name": ["list"]}}', -32602),
+    ],
+)
+def test_json_of_the_wrong_shape_is_an_error_and_it_goes_on(
+    records: Path, line: str, code: int
+) -> None:
+    refused, after = _serve(records, line, _ask("ping", number=2))
+    assert refused["error"]["code"] == code
+    assert after == {"jsonrpc": "2.0", "id": 2, "result": {}}
+
+
+@pytest.mark.parametrize(
+    ("places", "says"),
+    [
+        ([], "name a folder"),
+        (["decisionz"], "decisionz"),
+        (["decisions", "missing.md"], "missing.md"),
+        (["empty"], "empty"),
+        (["latin"], "bad.md"),
+        (["decisions", "other/0001-first.md"], "0001-first.md"),
+    ],
+)
+def test_what_it_cant_serve_stops_it_at_the_start(
+    records: Path, places: list[str], says: str
+) -> None:
+    """Claude Code goes on without a server that dies in a moot; one run by hand has to say why."""
+    (records / "empty").mkdir()
+    (records / "latin").mkdir()
+    (records / "latin" / "bad.md").write_bytes(b"# Caf\xe9\n")
+    (records / "other").mkdir()
+    (records / "other" / "0001-first.md").write_text("# Another\n", encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, SERVER, *(records / place for place in places)],
+        input=b"",
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode != 0
+    assert says in done.stderr.decode()
+    assert "Traceback" not in done.stderr.decode()
+
+
+def test_a_folder_named_like_a_record_isnt_one(records: Path) -> None:
+    (records / "decisions" / "0003-folder.md").mkdir()
+    assert "0003" not in _call(records, "list")["content"][0]["text"]
+
+
+def test_it_keeps_to_the_syntax_an_older_python_reads() -> None:
+    """`python3` on a Mac is 3.9, and it's that one Claude Code starts."""
+    ast.parse(SERVER.read_text(encoding="utf-8"), feature_version=(3, 9))
 
 
 @pytest.mark.enable_socket  # for asyncio's own socket pair; the client is on pipes

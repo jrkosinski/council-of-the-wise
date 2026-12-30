@@ -52,13 +52,17 @@ def test_every_example_runs_with_no_context_pod(moot: Path) -> None:
 
     from council_of_the_wise import read_moot
 
-    for seat in read_moot(moot).participants:
-        spec = read_spec(seat.agent)
-        assert spec.backend in {"scripted", "claude", "human"}, seat.agent
+    read = read_moot(moot)
+    seats = [(seat.agent, seat.tools) for seat in read.participants]
+    if read.judge is not None:
+        seats.append((read.judge.agent, ()))
+    for agent, granted in seats:
+        spec = read_spec(agent)
+        assert spec.backend in {"scripted", "claude", "human"}, agent
         if folder := spec.options.get("cwd"):
             assert spec.folder is not None
-            read = (spec.folder / folder).resolve()
-            assert read.is_dir()
-            assert read.is_relative_to(ROOT)
-        for tool in seat.tools:
-            assert tool.settings["command"] != "pod-server", moot
+            cwd = (spec.folder / folder).resolve()
+            assert cwd.is_dir()
+            assert cwd.is_relative_to(ROOT)
+        for tool in (*spec.capabilities, *granted):
+            assert tool.settings.get("command") == "python3", agent
