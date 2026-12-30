@@ -45,14 +45,14 @@ The examples, by what they need:
 | `examples/hello` | Nothing: it runs offline | Three scripted agents in turn, stopped by a phrase |
 | `examples/with-you` | Claude Code logged in, and a terminal | You at the terminal beside two agents on Claude Code |
 | `examples/judged` | Claude Code logged in | Three seats on Haiku, one told to wander, and a judge reading every three turns |
-| `examples/three-voices` | Claude Code logged in, and a context pod of your own | Two agents on Claude Code and a pod as the third seat, ten turns |
-| `examples/the-records` | Claude Code logged in, context-pods' `pod-server` on the PATH, and a pod of your own | An agent granted a pod as an MCP server by the moot, its calls recorded as the turn's actions |
+| `examples/three-voices` | Claude Code logged in | Three seats on Claude Code, one of which reads this repo's decision records, ten turns |
+| `examples/the-records` | Claude Code logged in, and `python3` on the PATH | An agent granted an MCP server by the moot, its calls recorded as the turn's actions |
 
-The last two need a context pod, which comes from
-[context-pods](https://github.com/jrkosinski/context-pods). It isn't public yet; until it is, those
-two run only where you already have a pod. Name yours in `agents/archivist.yaml` for three-voices
-and in `moot.yaml` for the-records. `check` doesn't start the-records' pod, and Claude Code goes on
-without a server that won't start, so try `pod-server <folder>` once first.
+None needs a context pod. If you have one, from
+[context-pods](https://github.com/jrkosinski/context-pods), which isn't public yet, it can take a
+seat in any of them: `agents/archivist.yaml` in three-voices says how. `check` doesn't start a
+granted MCP server, and Claude Code goes on without one that won't start, so run a server of your
+own once before you grant it.
 
 ```sh
 council check examples/with-you/moot.yaml   # asks each backend whether it can run

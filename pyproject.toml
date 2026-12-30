@@ -78,11 +78,12 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D103"]
 "src/council_of_the_wise/cli.py" = ["T20"]
+"examples/the-records/records.py" = ["T20"]
 
 [tool.mypy]
 strict = true
 warn_unreachable = true
-files = ["src", "tests", "scripts"]
+files = ["src", "tests", "scripts", "examples"]
 mypy_path = "scripts:tests"
 
 [tool.pytest.ini_options]

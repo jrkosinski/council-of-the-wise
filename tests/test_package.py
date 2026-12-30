@@ -6,6 +6,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 import council_of_the_wise
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,11 +45,20 @@ def test_no_dependency_comes_from_outside_pypi() -> None:
     assert "sources" not in declared["tool"].get("uv", {})
 
 
-def test_the_examples_placeholder_pod_is_outside_the_repo() -> None:
+@pytest.mark.parametrize("moot", sorted((ROOT / "examples").glob("*/moot.yaml")), ids=str)
+def test_every_example_runs_with_no_context_pod(moot: Path) -> None:
+    """context-pods is private: an example that needs a pod is one a stranger can't run."""
     from agent_commons import read_spec
 
-    repo = Path(__file__).resolve().parents[1]
-    spec = read_spec(repo / "examples" / "three-voices" / "agents" / "archivist.yaml")
-    assert spec.folder is not None
-    pod = (spec.folder / spec.options["pod"]).resolve()
-    assert not pod.is_relative_to(repo)
+    from council_of_the_wise import read_moot
+
+    for seat in read_moot(moot).participants:
+        spec = read_spec(seat.agent)
+        assert spec.backend in {"scripted", "claude", "human"}, seat.agent
+        if folder := spec.options.get("cwd"):
+            assert spec.folder is not None
+            read = (spec.folder / folder).resolve()
+            assert read.is_dir()
+            assert read.is_relative_to(ROOT)
+        for tool in seat.tools:
+            assert tool.settings["command"] != "pod-server", moot

@@ -7,6 +7,12 @@ its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Every example runs without a context pod. In `examples/three-voices` the third seat is an agent on
+  Claude Code that reads this repo's decision records, and in `examples/the-records` the granted MCP
+  server is a small one beside the moot file, which serves the same records
+
 ## [0.1.0] - 2026-12-26
 
 The first release on PyPI.
