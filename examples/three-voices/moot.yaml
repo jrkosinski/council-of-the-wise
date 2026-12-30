@@ -1,6 +1,6 @@
-# Three agents on headless Claude Code, round-robin, ten turns: one builds, one doubts, and one reads
-# this repo's decision records and answers from them. Needs Claude Code logged in. Spends a little of
-# its login's usage; Haiku keeps it small.
+# Three agents on headless Claude Code, round-robin, ten turns: one builds, one doubts, and one
+# reads this repo's decision records and answers from them. Needs Claude Code logged in. Spends a
+# little of its login's usage; Haiku keeps it small.
 name: three-voices
 opening: >-
   What should a small conversation platform for agents build next, now that its agents can call
