@@ -1,11 +1,8 @@
-# Milestone 2: a prompt-only agent on headless Claude Code holds a context pod as an MCP server,
-# granted by this moot, and asks it before it answers; each call is in the transcript. Needs Claude
-# Code logged in, context-pods' `pod-server` on the PATH, and a pod of your own: set its folder in
-# `args`. `check` refuses the moot when `pod-server` isn't a program here, but doesn't start the
-# pod, and a turn goes on without one that won't start, so run `pod-server <folder>` once first.
-# Spends a little of the Claude Code login's usage; Haiku keeps it small.
-# context-pods (github.com/jrkosinski/context-pods) isn't public yet: without a pod of your own,
-# start with examples/hello or examples/with-you.
+# An agent on headless Claude Code is granted an MCP server by this moot, and reads from it before
+# it answers; each call is in the transcript as one of the turn's actions. The server is records.py
+# beside this file, and the records are this repo's own: its decisions and its open questions.
+# Needs Claude Code logged in, and `python3` on the PATH. Spends a little of the Claude Code login's
+# usage; Haiku keeps it small.
 name: the-records
 opening: >-
   What did this project build last, and what should it build next? Settle it from the records.
@@ -14,10 +11,9 @@ participants:
     tools:
       - MCP:
           id: records
-          command: pod-server
-          args: [../../../my-pod]       # a context pod of your own, in a folder beside this repo
-          env: {POD_MODEL: haiku}
-          allowed_tools: [ask]
+          command: python3
+          args: [./records.py, ../../docs/decisions, ../../UNKNOWNS.md]
+          allowed_tools: [list, read]
   - agent: agents/skeptic.yaml
 order: round-robin
 pace: 0

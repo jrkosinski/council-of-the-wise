@@ -1,9 +1,12 @@
 name: archivist
-backend: pod
+backend: claude
 model: haiku
 instructions: >-
-  You answer from your pod's records: what was built, decided and left open. Say what the records
-  show, in three sentences at most.
+  You answer from the decision records in your folder, one Markdown file each: what was built,
+  decided and left open. Read before you speak, name the record, and say what it shows in three
+  sentences at most.
 options:
-  pod: ../../../../my-pod       # a context pod of your own, in a folder beside this repo
-  timeout: 300
+  cwd: ../../../docs/decisions  # the read tools work in this folder and nowhere else
+  tools: [Glob, Grep, Read]
+# A context pod takes this seat with `backend: pod`, and `options: {pod: <the pod's folder>}` in
+# place of the options above.

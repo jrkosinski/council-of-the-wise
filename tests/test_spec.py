@@ -144,20 +144,22 @@ def test_the_three_voices_example_reads() -> None:
     moot = read_moot(EXAMPLES / "three-voices" / "moot.yaml")
     assert moot.stop.turns == 10
     backends = [read_spec(p.agent).backend for p in moot.participants]
-    assert backends == ["claude", "claude", "pod"]
+    assert backends == ["claude", "claude", "claude"]
 
 
-def test_the_records_example_grants_its_researcher_a_pod() -> None:
+def test_the_records_example_grants_its_researcher_a_server() -> None:
     from agent_commons import read_spec
     from agent_commons.plugins.claude_code import settings_for
 
     moot = read_moot(EXAMPLES / "the-records" / "moot.yaml")
     researcher, skeptic = moot.participants
     assert skeptic.tools == ()
-    [pod] = researcher.tools
-    assert pod.settings["args"] == [str(EXAMPLES.parents[1] / "my-pod")]  # beside the repo
+    [server] = researcher.tools
+    for path in server.settings["args"]:
+        assert Path(path).is_relative_to(EXAMPLES.parent), path
+        assert Path(path).exists(), path
     settings = settings_for(read_spec(researcher.agent), researcher.tools)
-    assert settings.allowed_mcp == ("mcp__records__ask",)
+    assert settings.allowed_mcp == ("mcp__records__list", "mcp__records__read")
 
 
 def test_relative_paths_in_granted_tools_are_the_moots(tmp_path: Path) -> None:
