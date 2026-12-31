@@ -14,7 +14,8 @@ shared folder is its turn's; a pass that changed something is a turn with no tex
 counted from the transcript, so a moot that goes on reads after the same turns it would have run
 whole. A person can't judge: nothing asks them out of the order.
 
-Round-robin only: an open moot has no turns to read after (`JUDGE_OPEN`).
+In an open moot the judge reads after as many of the seats' turns, on a thread of its own while they
+go on writing: see `open_order`.
 """
 
 from __future__ import annotations
@@ -22,10 +23,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from .draft import name_of
-from .spec import JUDGE_OPEN, Judge, MootSpec
+from .spec import Judge, MootSpec
 from .transcript import Record
 
-__all__ = ["JUDGE_OPEN", "Judge", "due", "note", "passes", "seat_turns"]
+__all__ = ["Judge", "due", "note", "passes", "seat_turns"]
 
 QUIET = "PASS"
 

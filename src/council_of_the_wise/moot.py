@@ -410,8 +410,6 @@ def run(
     person's message comes in through `door`, and `doing` is told what each seat is doing. A
     person can take a seat in one only through a door.
     """
-    if spec.order == "open" and spec.judge is not None:  # as the bench may switch it
-        raise ValueError(judging.JUDGE_OPEN)
     seats = seats_for(spec, load)
     judge = next(iter(judges(spec, load)), None)
     if spec.order == "open" and door is None:  # before a terminal is asked for
@@ -479,6 +477,7 @@ def run(
                 moot=moot,
                 last=last,
                 began=began,
+                judge=judge,
             )
             taken, failed, stopped_by, unseated = (
                 held.turns,

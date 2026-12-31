@@ -76,9 +76,9 @@ def test_a_judge_that_cannot_be_used_is_refused(judge: object) -> None:
         parse_moot(_data(judge=judge))
 
 
-def test_an_open_moot_with_a_judge_is_refused() -> None:
-    with pytest.raises(MootSpecError, match="round-robin"):
-        parse_moot(_data(order="open", judge={"agent": "/j.yaml", "every": 2}))
+def test_an_open_moot_can_have_a_judge() -> None:
+    spec = parse_moot(_data(order="open", judge={"agent": "/j.yaml", "every": 2}))
+    assert spec.judge == Judge(agent=Path("/j.yaml"), every=2)
 
 
 def test_the_judge_is_told_its_job_and_the_question() -> None:
@@ -323,15 +323,6 @@ def test_the_judge_needs_a_name_of_its_own(tmp_path: Path) -> None:
     host = _moot(tmp_path, judge="  every: 2\n  name: host\n")
     with pytest.raises(ValueError, match="judge"):
         run(host, Transcript(tmp_path / "m.jsonl"), load=_saying({}, []))
-
-
-def test_an_open_moot_with_a_judge_is_refused_before_any_turn(tmp_path: Path) -> None:
-    spec = _moot(tmp_path)
-    opened = replace(spec, order="open")  # as the bench switches it
-    transcript = Transcript(tmp_path / "m.jsonl")
-    with pytest.raises(ValueError, match="round-robin"):
-        run(opened, transcript, load=_saying({}, []))
-    assert list(transcript) == []
 
 
 def test_the_check_loads_and_checks_the_judge(tmp_path: Path) -> None:

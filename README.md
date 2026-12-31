@@ -307,10 +307,15 @@ is its turn's, as a seat's is; a pass that changed something is written as a tur
 reads are counted from the transcript, so a moot that goes on reads where it would have run whole.
 A person can't judge: nothing asks them out of the order.
 
-A judge is for round-robin. An open moot has no turns to read after, and one with a judge is
-refused, from the file and from the bench's order switch alike. `check` loads the judge's agent and
-runs its backend's check with the seats', and the bench lists it beside them and counts no round
-for it.
+In an open moot the judge reads after as many of the seats' turns, counted as they go in, a person's
+included. It reads while the seats go on writing. Its line goes in when it's done and wakes the
+seats keeping quiet; a seat still writing has it in its second look. What's posted while the judge
+reads counts toward its next read, and a moot in which every seat keeps quiet waits for a read in
+progress before it ends. Two things differ from round-robin: a pass is never written, since a change
+in the shared folder could be any seat's, and a line that would take the last turn is dropped.
+
+`check` loads the judge's agent and runs its backend's check with the seats', and the bench lists it
+beside them and counts no round for it.
 
 `scripts/judge_compare.py` measures whether a judge helps. It runs a moot that names a judge a few
 times with it and a few times without, the arms taking turns. A judge's line takes a turn, so each
