@@ -384,7 +384,7 @@ function showOpening(about) {
   limit = about.limit; round = 1; reading = false; taken = 0; count();
   const names = about.participants.map((p) => {
     const roles = [p.person ? "you" : null, p.name === about.president ? "president" : null,
-                   p.name === about.scribe ? "scribe" : nullrecord.blind ? "blind" : null, record.judge ? "judge" : null].filter(Boolean);
+                   p.name === about.scribe ? "scribe" : null].filter(Boolean);
     return roles.length ? `${p.name} (${roles.join(", ")})` : p.name;
   });
   if (about.judge) names.push(`${about.judge} (judge, out of the order)`);
@@ -405,7 +405,7 @@ function addTurn(record) {
   if (img) head.append(img);
   head.append(el("span", null, `[${record.turn}]`), el("b", null, record.speaker));
   if (record.turn > taken) { taken = record.turn; round = record.round || round; count(); }
-  const meta = [];
+  const meta = [record.blind ? "blind" : null, record.judge ? "judge" : null,];
   if (record.model) meta.push(record.model);
   if (record.input_tokens || record.output_tokens) meta.push(`${record.input_tokens} in, ${record.output_tokens} out`);
   if (meta.length) head.append(el("span", null, meta.join(" · ")));
