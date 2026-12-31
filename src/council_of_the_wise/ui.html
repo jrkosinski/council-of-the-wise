@@ -384,7 +384,7 @@ function showOpening(about) {
   limit = about.limit; round = 1; reading = false; taken = 0; count();
   const names = about.participants.map((p) => {
     const roles = [p.person ? "you" : null, p.name === about.president ? "president" : null,
-                   p.name === about.scribe ? "scribe" : null].filter(Boolean);
+                   p.name === about.scribe ? "scribe" : nullrecord.blind ? "blind" : null, record.judge ? "judge" : null].filter(Boolean);
     return roles.length ? `${p.name} (${roles.join(", ")})` : p.name;
   });
   if (about.judge) names.push(`${about.judge} (judge, out of the order)`);
