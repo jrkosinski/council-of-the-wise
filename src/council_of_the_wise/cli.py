@@ -102,7 +102,7 @@ def _say(record: Record) -> None:
     elif record.ok:
         print(f"{turn} passes.")
     elif record.unseated:
-        print(f"{turn} failed, and loses its seat: {_printable(record.error or '')}")
+        print(f"{turn} failed, and loses the seat: {_printable(record.error or '')}")
     else:
         print(f"{turn} failed: {_printable(record.error or '')}")
 
@@ -201,7 +201,7 @@ def _summary(outcome: Outcome, transcript: Path) -> str:
     if outcome.unseated:
         names = outcome.unseated
         who = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-        lost = f", {who} lost {'its seat' if len(names) == 1 else 'their seats'}"
+        lost = f", {who} lost {'the seat' if len(names) == 1 else 'their seats'}"
     resumed = f", resumed after turn {outcome.resumed_after}" if outcome.resumed_after else ""
     return (
         f"{_turns(outcome.turns)}, {outcome.failed} failed{lost}, stopped by {outcome.stopped_by}"
