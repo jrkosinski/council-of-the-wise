@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -14,7 +15,7 @@ from agent_commons import AgentSpec, Message
 from council_of_the_wise import Record, StopRequested, Transcript, open_order
 from council_of_the_wise.judge import note
 from council_of_the_wise.open_order import Door
-from test_open import WAIT, Brains, Reply, _open, _run, draft_in, looking_again
+from test_open import WAIT, Brains, Reply, _open, _run, always, draft_in, looking_again
 
 LINE = "Back to the question."
 
@@ -253,6 +254,91 @@ def test_a_moot_gone_on_after_a_judges_line_does_not_read_again(tmp_path: Path) 
     _, records = _run(_judged(), brains, tmp_path, transcript=transcript)
     assert len(records) == 3
     assert brains.of("judge") == []
+
+
+@pytest.mark.parametrize(
+    ("before", "reads"),
+    [
+        (("ann", "bob", "ann"), 1),  # a read dropped at a stop, and a turn taken since
+        (("ann", "bob", "judge", "ann"), 0),
+        (("ann", "bob", "judge", "ann", "bob", "ann"), 1),
+    ],
+)
+def test_a_moot_gone_on_reads_first_when_turns_enough_went_in_since_the_judges_last(
+    tmp_path: Path, before: tuple[str, ...], reads: int
+) -> None:
+    transcript = Transcript(tmp_path / "m.jsonl")
+    for turn, who in enumerate(before, 1):
+        transcript.append(
+            Record(moot="m", turn=turn, at="t", speaker=who, text="x", judge=who == "judge")
+        )
+    brains = Brains(_with_judge(_lines(), always("PASS")))
+    _run(_judged(), brains, tmp_path, transcript=transcript)
+    assert len(brains.of("judge")) == reads
+
+
+def test_the_judge_waits_for_the_seats_to_answer_its_line_before_it_reads_again(
+    tmp_path: Path,
+) -> None:
+    reading, late_in, again = threading.Event(), threading.Event(), threading.Event()
+    late, lines = {"cy", "dee"}, _lines(LINE, LINE)
+
+    def seats(spec: AgentSpec, messages: Sequence[Message]) -> str:
+        if spec.name in ("cy", "dee"):
+            assert reading.wait(WAIT)  # their first turns go in while the judge reads
+        if any(m.speaker == "judge" for m in messages):
+            again.wait(open_order.TICK)  # time for a read started at the judge's own line
+        return _seats(spec, messages)
+
+    def judge(spec: AgentSpec, messages: Sequence[Message]) -> str:
+        if reading.is_set():
+            again.set()
+        else:
+            reading.set()
+            assert late_in.wait(WAIT)
+        return lines(spec, messages)
+
+    def watch(record: Record) -> None:
+        late.discard(record.speaker)
+        if not late:
+            late_in.set()
+
+    brains = Brains(_with_judge(judge, seats))
+    _, records = _run(_judged(("ann", "bob", "cy", "dee")), brains, tmp_path, watch=watch)
+    assert [r.speaker for r in records][4] == "judge"  # four turns in, twice what a read takes
+    assert brains.of("judge")[1].messages[-1].speaker != "judge"
+    judged = [r.judge for r in records]
+    assert not any(one and next_ for one, next_ in itertools.pairwise(judged))
+
+
+def test_failed_turns_alone_give_the_judge_nothing_to_read(tmp_path: Path) -> None:
+    ann_in, read = threading.Event(), threading.Event()
+    failed = threading.Event()
+
+    def seats(spec: AgentSpec, messages: Sequence[Message]) -> str:
+        if spec.name == "ann":
+            return _seats(spec, messages)
+        assert ann_in.wait(WAIT)
+        if failed.is_set():
+            assert read.wait(WAIT)  # the turns after the read are bob's failures alone
+        failed.set()
+        raise RuntimeError("bob is out of order")
+
+    def judge(spec: AgentSpec, messages: Sequence[Message]) -> str:
+        del spec, messages
+        read.set()
+        return "PASS"
+
+    def watch(record: Record) -> None:
+        if record.speaker == "ann":
+            ann_in.set()
+
+    spec = _judged(on_error="continue", failures_in_a_row=3)
+    brains = Brains(_with_judge(judge, seats))
+    outcome, records = _run(spec, brains, tmp_path, watch=watch)
+    assert [r.ok for r in records if r.speaker == "bob"] == [False, False, False]
+    assert len(brains.of("judge")) == 1
+    assert outcome.stopped_by == "quiet"
 
 
 def test_a_pass_leaves_the_folders_changes_to_the_next_turn(tmp_path: Path) -> None:

@@ -488,12 +488,15 @@ def run(
         so_far = list(earlier)  # the turns so far, for when the judge reads
         persons = {s.name for s in seats if s.agent.spec.backend == sharing.PERSON}
         blind_round, said_so_far = blinding(spec, earlier, persons), spoken(earlier)
+        # Turns taken in the open order may have passed a read by: it's made first
+        catch_up = judging.open_tail(earlier, persons) and judging.owed(spec.judge, earlier)
         turn = before + 1 if spec.order == "round-robin" else most + 1
         while turn <= most:
             if out_of_time(spec, began, now()):
                 stopped_by = "time"
                 break
-            if judge is not None and turn < most and judging.due(spec.judge, so_far):
+            reads, catch_up = catch_up or judging.due(spec.judge, so_far), False
+            if judge is not None and turn < most and reads:
                 try:
                     read = _read(spec, turn, now(), judge, messages, folder, last, using)
                 except StopRequested:

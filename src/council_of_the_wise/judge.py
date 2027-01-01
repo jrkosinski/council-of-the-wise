@@ -14,19 +14,21 @@ shared folder is its turn's; a pass that changed something is a turn with no tex
 counted from the transcript, so a moot that goes on reads after the same turns it would have run
 whole. A person can't judge: nothing asks them out of the order.
 
-In an open moot the judge reads after as many of the seats' turns, on a thread of its own while they
-go on writing: see `open_order`.
+In an open moot the judge reads on a thread of its own while the seats go on writing, once `every`
+of their turns have gone in since it last read or wrote: see `open_order`. A moot that goes on in
+the open order, or in round-robin from turns taken in the open order, reads first when that many
+have gone in since the judge's last turn in the transcript (`owed`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from .draft import name_of
 from .spec import Judge, MootSpec
 from .transcript import Record
 
-__all__ = ["Judge", "due", "note", "passes", "seat_turns"]
+__all__ = ["Judge", "due", "note", "open_tail", "owed", "passes", "read_at", "seat_turns"]
 
 QUIET = "PASS"
 
@@ -71,3 +73,28 @@ def due(judge: Judge | None, records: Sequence[Record]) -> bool:
         return False
     count = seat_turns(records)
     return count > 0 and count % judge.every == 0
+
+
+def read_at(records: Sequence[Record]) -> int:
+    """How many of the seats' turns had gone in at the judge's last turn; 0 when it has none."""
+    for index in range(len(records) - 1, -1, -1):
+        if records[index].judge:
+            return seat_turns(records[:index])
+    return 0
+
+
+def owed(judge: Judge | None, records: Sequence[Record]) -> bool:
+    """Whether a read is owed by the count alone: `every` turns of the seats since the judge's last.
+
+    What the open order goes on from. A pass leaves no record, which makes this one read more than
+    a run held whole would have made, when the judge last passed.
+    """
+    return judge is not None and seat_turns(records) - read_at(records) >= judge.every
+
+
+def open_tail(records: Sequence[Record], people: Collection[str] = ()) -> bool:
+    """Whether the last turn an agent's seat took was in the open order: it says how far it read."""
+    for record in reversed(records):
+        if not record.judge and record.speaker not in people:
+            return record.read is not None
+    return False

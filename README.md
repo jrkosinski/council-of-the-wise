@@ -307,12 +307,21 @@ is its turn's, as a seat's is; a pass that changed something is written as a tur
 reads are counted from the transcript, so a moot that goes on reads where it would have run whole.
 A person can't judge: nothing asks them out of the order.
 
-In an open moot the judge reads after as many of the seats' turns, counted as they go in, a person's
-included. It reads while the seats go on writing. Its line goes in when it's done and wakes the
-seats keeping quiet; a seat still writing has it in its second look. What's posted while the judge
-reads counts toward its next read, and a moot in which every seat keeps quiet waits for a read in
-progress before it ends. Two things differ from round-robin: a pass is never written, since a change
-in the shared folder could be any seat's, and a line that would take the last turn is dropped.
+In an open moot the judge reads once that many of the seats' turns have gone in since it last read,
+a person's included, and something has been said since: failed turns alone are nothing to read. It
+reads while the seats go on writing. Its line goes in when it's done and wakes the seats keeping
+quiet; a seat still writing has it in its second look. The count starts again at its line, which
+gives the seats that many turns to answer before it reads again; when it passes, what was posted
+while it read counts toward its next read. A moot in which every seat keeps quiet waits for a read
+in progress before it ends. Two things differ from round-robin: a pass is never written, since a
+change in the shared folder could be any seat's, and a line that would take the last turn is
+dropped.
+
+An open moot that goes on reads first when that many turns have gone in since the judge's last turn
+in the transcript: a read that Stop dropped is made then. The same holds for a moot switched to
+round-robin from turns taken in the open order, which from there reads on round-robin's count. A
+pass leaves nothing in the transcript, which can make the first read after going on one more than
+the moot would have made run whole.
 
 `check` loads the judge's agent and runs its backend's check with the seats', and the bench lists it
 beside them and counts no round for it.

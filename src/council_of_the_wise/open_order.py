@@ -17,12 +17,14 @@ tried again after the seat's rest, or `RETRY_AFTER` when that's longer. A person
 in through a `Door`, as soon as it's sent. Without a person, a conversation in which every seat
 keeps quiet has nothing more coming, and ends, `stopped_by: quiet`.
 
-A judge reads after every `judge.every` turns of the seats, on a thread of its own: no gap comes
-with every seat still. Its line goes in when it's done, wakes the seats waiting, and is among what a
-reply in progress is looked at again for. Turns that go in while it reads count toward its next
-read, and reads missed that way aren't made up. It has no second look, a pass is never written, and
-a quiet moot waits for a read in progress. The last turn is a seat's: a line that would take it is
-dropped.
+A judge reads on a thread of its own, since no gap comes with every seat still: once
+`judge.every` turns of the seats have gone in since it last read, and something has been said
+since. Its line goes in when it's done, wakes the seats waiting, and is among what a reply in
+progress is looked at again for. The count starts again at its line, which gives the seats that
+many turns to answer it; when it passes, the turns that went in while it read count toward its next
+read. It has no second look, a pass is never written, and a quiet moot waits for a read in progress.
+The last turn is a seat's: a line that would take it is dropped. A moot that goes on reads first
+when that many turns have gone in since the judge's last turn in the transcript.
 
 With seats writing at once, who changed a file in the shared folder can't be told. A turn's
 `shared` says what changed there since the turn before it, whoever changed it.
@@ -253,10 +255,13 @@ class _Room:
         self.lock = threading.Condition()
         self.messages = [Message(spec.host, spec.opening)]
         self.turn_of = [0]  # each message's turn; the opening's is 0
+        self.judged = 1  # how many of the messages the judge has read, its own last line included
         for record in earlier:
             if record.ok and record.text:
                 self.messages.append(Message(record.speaker, record.text))
                 self.turn_of.append(record.turn)
+            if record.judge:
+                self.judged = len(self.messages)
         self.turn = earlier[-1].turn if earlier else 0
         self.ending: StoppedBy | None = None
         self.failed = 0
@@ -272,9 +277,7 @@ class _Room:
         self.said = spoken(earlier)  # in a blind round, the seats no longer blind
         self.seat_turns = judging.seat_turns(earlier)
         self.reading = False  # whether the judge is reading now
-        self.reads = self._reads_owed()  # the reads made or missed, by the count of turns
-        if judging.due(spec.judge, earlier):
-            self.reads -= 1  # stopped before it could read: it reads first
+        self.read_at = judging.read_at(earlier)  # the seats' turns when it last read or wrote
 
     def _read_by(self, name: str) -> int:
         """How much a seat going on from the transcript has read: up to its own last message.
@@ -310,18 +313,17 @@ class _Room:
         name = chair.seat.name
         return any(m.speaker != name for m in self.messages[chair.read :])
 
-    def _reads_owed(self) -> int:
-        """How many reads the seats' turns so far come to."""
-        return 0 if self.spec.judge is None else self.seat_turns // self.spec.judge.every
-
     def _heard(self) -> bool:
         """Whether a seat's turn would be left to hear a line of the judge's, written next."""
         return self.turn + 1 < self.most
 
     def _read_due(self) -> bool:
-        """Whether the judge has a read to start."""
-        due = self.judge is not None and self._reads_owed() > self.reads
-        return due and self._heard() and not self._finishing()
+        """Whether the judge has a read to start: turns enough since its last, and news."""
+        if self.judge is None or self.spec.judge is None:
+            return False
+        due = self.seat_turns - self.read_at >= self.spec.judge.every
+        news = len(self.messages) > self.judged  # failed turns alone are nothing to read
+        return due and news and self._heard() and not self._finishing()
 
     def _end(self, why: StoppedBy) -> None:
         if self.ending is None:
@@ -377,6 +379,8 @@ class _Room:
         if record.ok and record.text:
             self.messages.append(Message(seat.name, record.text))
             self.turn_of.append(turn)
+        if record.judge:  # the count starts again at its line
+            self.read_at, self.judged = self.seat_turns, len(self.messages)
         if not record.ok:
             self.failed += 1
         self.lock.notify_all()
@@ -598,9 +602,9 @@ class _Room:
                         self.lock.wait()
                     if self._stopping():
                         return
-                    self.reads = self._reads_owed()
                     self.reading = True
                     seen, read = list(self.messages), self.turn_of[-1]
+                    self.read_at, self.judged = self.seat_turns, len(seen)
                 self._read(judge, seen, read)
                 with self.lock:  # after a raise it stays reading: the moot ends for that reason
                     self.reading = False

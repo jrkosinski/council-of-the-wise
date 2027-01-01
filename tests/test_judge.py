@@ -21,6 +21,7 @@ from agent_commons import (
 )
 
 from council_of_the_wise import Record, StopRequested, Transcript, read_moot, run
+from council_of_the_wise import judge as judging
 from council_of_the_wise.judge import Judge, note
 from council_of_the_wise.moot import MootCannotRunError, participants_of
 from council_of_the_wise.spec import MootSpec, MootSpecError, parse_moot
@@ -314,6 +315,47 @@ def test_a_moot_that_goes_on_reads_where_it_would_have(tmp_path: Path) -> None:
         "ann",
         "bob",
     ]
+
+
+def _taken(folder: Path, speakers: Sequence[str], *, in_the_open: bool) -> Transcript:
+    """A transcript of turns already taken, in the open order or in round-robin."""
+    transcript = Transcript(folder / "m.jsonl")
+    for turn, who in enumerate(speakers, 1):
+        read = turn - 1 if in_the_open else None
+        transcript.append(Record(moot="m", turn=turn, at="t", speaker=who, text="x", read=read))
+    return transcript
+
+
+def test_round_robin_gone_on_from_open_turns_makes_the_read_they_passed_by(tmp_path: Path) -> None:
+    transcript = _taken(tmp_path, ("ann", "bob", "ann"), in_the_open=True)
+    seen: Seen = []
+    lines = {"ann": [], "bob": ["b2"], "judge": ["s1"]}
+    run(_moot(tmp_path), transcript, load=_saying(lines, seen), turns=5)
+    assert [who for who, _, _ in seen] == ["judge", "bob"]
+    assert [(r.speaker, r.judge) for r in transcript][3:] == [("judge", True), ("bob", False)]
+
+
+def test_round_robin_gone_on_from_its_own_turns_reads_where_it_would_have(tmp_path: Path) -> None:
+    transcript = _taken(tmp_path, ("ann", "bob", "ann"), in_the_open=False)  # it passed at two
+    seen: Seen = []
+    lines = {"ann": ["a3"], "bob": ["b2", "b3"], "judge": ["PASS"]}
+    run(_moot(tmp_path), transcript, load=_saying(lines, seen), turns=6)
+    assert [who for who, _, _ in seen] == ["bob", "judge", "ann", "bob"]
+
+
+def test_what_the_judge_is_owed_is_counted_from_its_last_turn() -> None:
+    def record(turn: int, who: str, **more: Any) -> Record:
+        return Record(moot="m", turn=turn, at="t", speaker=who, text="x", **more)
+
+    judge = Judge(agent=Path("/j.yaml"), every=2, name="judge")
+    turns = [record(1, "ann", read=0), record(2, "bob", read=1), record(3, "judge", judge=True)]
+    assert (judging.read_at([]), judging.read_at(turns)) == (0, 2)
+    assert not judging.owed(judge, [*turns, record(4, "ann", read=3)])
+    assert judging.owed(judge, [*turns, record(4, "ann", read=3), record(5, "bob", read=4)])
+    assert not judging.owed(None, turns[:2])
+    assert judging.open_tail([*turns, record(4, "john")], people={"john"})
+    assert not judging.open_tail([*turns, record(4, "ann")])
+    assert not judging.open_tail([])
 
 
 def test_the_judge_needs_a_name_of_its_own(tmp_path: Path) -> None:

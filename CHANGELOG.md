@@ -9,8 +9,8 @@ its GitHub release notes.
 
 ### Added
 
-- The judge in an open moot: `judge` works with `order: open`, reading after every `every` of the
-  seats' turns while they go on writing. Its line wakes the seats keeping quiet. The bench shows
+- The judge in an open moot: `judge` works with `order: open`, reading once `every` of the seats'
+  turns have gone in since it last read, while they go on writing. Its line wakes the seats keeping quiet. The bench shows
   when it's reading, and switches a moot with a judge to the open order
 
 ### Changed
