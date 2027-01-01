@@ -17,6 +17,15 @@ tried again after the seat's rest, or `RETRY_AFTER` when that's longer. A person
 in through a `Door`, as soon as it's sent. Without a person, a conversation in which every seat
 keeps quiet has nothing more coming, and ends, `stopped_by: quiet`.
 
+A judge reads on a thread of its own, since no gap comes with every seat still: once
+`judge.every` turns of the seats have gone in since it last read, and something has been said
+since. Its line goes in when it's done, wakes the seats waiting, and is among what a reply in
+progress is looked at again for. The count starts again at its line, which gives the seats that
+many turns to answer it; when it passes, the turns that went in while it read count toward its next
+read. It has no second look, a pass is never written, and a quiet moot waits for a read in progress.
+The last turn is a seat's: a line that would take it is dropped. A moot that goes on reads first
+when that many turns have gone in since the judge's last turn in the transcript.
+
 With seats writing at once, who changed a file in the shared folder can't be told. A turn's
 `shared` says what changed there since the turn before it, whoever changed it.
 
@@ -42,6 +51,7 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
+from . import judge as judging
 from . import roles, tracing
 from . import shared as sharing
 from .draft import is_tag
@@ -240,14 +250,18 @@ class _Room:
         self.moot: trace.Span = given["moot"]
         self.last: dict[str, tuple[str, int]] = dict(given["last"])
         self.began: datetime = given["began"]
+        self.judge: Seat | None = given["judge"]
         self.folder: Path | None = spec.shared
         self.lock = threading.Condition()
         self.messages = [Message(spec.host, spec.opening)]
         self.turn_of = [0]  # each message's turn; the opening's is 0
+        self.judged = 1  # how many of the messages the judge has read, its own last line included
         for record in earlier:
             if record.ok and record.text:
                 self.messages.append(Message(record.speaker, record.text))
                 self.turn_of.append(record.turn)
+            if record.judge:
+                self.judged = len(self.messages)
         self.turn = earlier[-1].turn if earlier else 0
         self.ending: StoppedBy | None = None
         self.failed = 0
@@ -261,6 +275,9 @@ class _Room:
         self.chairs = [_Chair(s, self._read_by(s.name)) for s in seats if s.name not in self.people]
         self.blind_round = blinding(spec, earlier, self.people)
         self.said = spoken(earlier)  # in a blind round, the seats no longer blind
+        self.seat_turns = judging.seat_turns(earlier)
+        self.reading = False  # whether the judge is reading now
+        self.read_at = judging.read_at(earlier)  # the seats' turns when it last read or wrote
 
     def _read_by(self, name: str) -> int:
         """How much a seat going on from the transcript has read: up to its own last message.
@@ -296,6 +313,18 @@ class _Room:
         name = chair.seat.name
         return any(m.speaker != name for m in self.messages[chair.read :])
 
+    def _heard(self) -> bool:
+        """Whether a seat's turn would be left to hear a line of the judge's, written next."""
+        return self.turn + 1 < self.most
+
+    def _read_due(self) -> bool:
+        """Whether the judge has a read to start: turns enough since its last, and news."""
+        if self.judge is None or self.spec.judge is None:
+            return False
+        due = self.seat_turns - self.read_at >= self.spec.judge.every
+        news = len(self.messages) > self.judged  # failed turns alone are nothing to read
+        return due and news and self._heard() and not self._finishing()
+
     def _end(self, why: StoppedBy) -> None:
         if self.ending is None:
             self.ending = why
@@ -322,7 +351,8 @@ class _Room:
         """Write a turn, and see to what it ends; the caller holds the lock and the turn's span."""
         turn = self.turn + 1
         record = _record(self.spec, turn, self.now(), seat, span, shared=self._changed(), **fields)
-        record = stands(self.spec, record, span)
+        if not record.judge:
+            record = stands(self.spec, record, span)
         span.update_name(f"turn {turn}")
         span.set_attribute("council_of_the_wise.turn", turn)
         if record.blind:
@@ -342,11 +372,15 @@ class _Room:
             self.last = sharing.last_changed([(seat.name, turn, record.shared)], self.last)
         self.transcript.append(record)
         self.turn = turn
-        if record.ok:
-            self.said.add(seat.name)
+        if not record.judge:
+            self.seat_turns += 1
+            if record.ok:
+                self.said.add(seat.name)
         if record.ok and record.text:
             self.messages.append(Message(seat.name, record.text))
             self.turn_of.append(turn)
+        if record.judge:  # the count starts again at its line
+            self.read_at, self.judged = self.seat_turns, len(self.messages)
         if not record.ok:
             self.failed += 1
         self.lock.notify_all()
@@ -356,11 +390,12 @@ class _Room:
                 self.watch(record)
             except StopRequested:  # the turn is written: its own consequences come first
                 requested = True
-        if not record.ok and self.spec.on_error == "stop":
+        ends = not record.judge  # the judge holds no seat, and can't close the moot
+        if ends and not record.ok and self.spec.on_error == "stop":
             self._end("error")
         elif self.chairs and all(c.gone for c in self.chairs):
             self._end("failures")
-        elif record.ok and roles.closes(self.spec, seat.name, record.text):
+        elif ends and record.ok and roles.closes(self.spec, seat.name, record.text):
             self._end("phrase")
         elif turn >= self.most:
             self._end("turns")
@@ -530,28 +565,118 @@ class _Room:
                 span.update_name("quiet")
                 span.set_attribute("council_of_the_wise.quiet", True)
                 return "quiet"
+        if quiet:
+            draft.text = ""
+        self._write(chair, chair.seat, span, draft, read=turns[-1], blind=blind)
+        return "posted"
+
+    def _write(
+        self, chair: _Chair | None, seat: Seat, span: trace.Span, draft: _Draft, **fields: Any
+    ) -> None:
+        """Post what was written, with its actions, model and tokens; the caller holds the lock."""
         if draft.model:
             span.set_attribute(FIELD_NAMES["model"], draft.model)
         span.set_attribute(FIELD_NAMES["input_tokens"], draft.input_tokens)
         span.set_attribute(FIELD_NAMES["output_tokens"], draft.output_tokens)
         self._post(
             chair,
-            chair.seat,
+            seat,
             span,
-            text="" if quiet else draft.text,
+            text=draft.text,
             actions=tuple(draft.actions),
             model=draft.model,
             input_tokens=draft.input_tokens,
             output_tokens=draft.output_tokens,
-            read=turns[-1],
-            blind=blind,
+            **fields,
         )
-        return "posted"
+
+    # The judge's thread
+
+    def judging(self, judge: Seat, context: otel_context.Context) -> None:
+        """Read whenever enough of the seats' turns have gone in, until the moot ends."""
+        token = otel_context.attach(context)
+        try:
+            while True:
+                with self.lock:
+                    while self.ending is None and not self._read_due():
+                        self.lock.wait()
+                    if self._stopping():
+                        return
+                    self.reading = True
+                    seen, read = list(self.messages), self.turn_of[-1]
+                    self.read_at, self.judged = self.seat_turns, len(seen)
+                self._read(judge, seen, read)
+                with self.lock:  # after a raise it stays reading: the moot ends for that reason
+                    self.reading = False
+                    self.lock.notify_all()
+        except StopRequested:
+            with self.lock:
+                self._end("request")
+        except BaseException as error:  # a fault here, not the judge's: the moot's to raise
+            with self.lock:
+                self.crash = self.crash or error
+                self._end("error")
+        finally:
+            otel_context.detach(token)
+
+    def _read(self, judge: Seat, seen: list[Message], read: int) -> None:
+        """One read of what's been said, through turn `read`: a line, a failure, or a pass.
+
+        A pass isn't written even when the shared folder has changed: a seat may have changed it,
+        and the next turn says what did.
+        """
+        name = judge.name
+        said: tracing.TurnAttributes = {
+            "council_of_the_wise.speaker": name,
+            "council_of_the_wise.judge": True,
+        }
+        span = tracing.start(self.using, "judge", said)
+        with trace.use_span(span, end_on_exit=True):
+            agent = sharing.briefed(judge.agent, judging.note(self.spec))
+            if self.folder is not None and self.folder.is_dir():
+                with self.lock:
+                    last = dict(self.last)
+                agent = sharing.briefed(agent, sharing.briefing(self.folder, last, who=False))
+            self._tell_unlocked(name, "reading")
+            draft, reason = _Draft(), None
+            try:
+                draft.add(agent.run(seen, judge.participant.tools), self.spec.cut_actions_at)
+            except StopRequested:
+                self._tell_unlocked(name, "dropped")
+                raise
+            except Exception as error:  # written as a failed turn, and the moot goes on
+                reason = f"{type(error).__name__}: {error}"
+                span.record_exception(error)
+                span.set_status(Status(StatusCode.ERROR, reason))
+            with self.lock:
+                if self._stopping():
+                    self._dropped(name, span)
+                elif reason is None and judging.passes(draft.text):
+                    self._tell(name, "quiet")
+                    span.set_attribute("council_of_the_wise.judge.quiet", True)
+                elif not self._heard():
+                    self._dropped(name, span)
+                else:
+                    self._write(
+                        None,
+                        judge,
+                        span,
+                        draft,
+                        ok=reason is None,
+                        error=reason,
+                        read=read,
+                        judge=True,
+                    )
 
     # The moot's own thread
 
     def _quiet(self) -> bool:
-        """Whether nothing more can come: every seat left waits, with nothing new, and no person."""
+        """Whether nothing more can come: every seat left waits, with nothing new, and no person.
+
+        A judge that's reading, or about to, may have a line that wakes them.
+        """
+        if self.reading or self._read_due():
+            return False
         if self.door is not None and self.people - self.door.gone:
             return False
         live = [c for c in self.chairs if not c.gone]
@@ -575,6 +700,12 @@ class _Room:
             )
             for c in self.chairs
         ]
+        if self.judge is not None:
+            threads.append(
+                threading.Thread(
+                    target=self.judging, args=(self.judge, context), name="judge", daemon=True
+                )
+            )
         with self.lock:
             if self.turn >= self.most:
                 self._end("turns")
@@ -616,7 +747,8 @@ class _Room:
     def _over(self) -> bool:
         """Whether the moot is ending: finished, quiet, stopped or out of time, ended here if so."""
         if self.ending is None and self._finishing():
-            if all(c.waiting or c.gone for c in self.chairs):  # every reply in progress is in
+            idle = all(c.waiting or c.gone for c in self.chairs)
+            if idle and not self.reading:  # every reply in progress is in, and the judge's line
                 self._end("request")
         elif self.ending is None and self._quiet():
             self._end("quiet")
@@ -639,12 +771,13 @@ def converse(
     moot: trace.Span,
     last: dict[str, tuple[str, int]],
     began: datetime,
+    judge: Seat | None = None,
 ) -> Held:
     """Hold an open moot from where its transcript leaves off, inside the moot's span.
 
     `began` is when the run began, which `stop.minutes` counts from. `rest` is how long a seat
     waits after it posts before it reads again. `doing` is told what each seat is doing: writing,
-    looking again, quiet or dropped.
+    looking again, quiet or dropped; and what the judge is: reading, quiet or dropped.
     """
     room = _Room(
         spec,
@@ -661,6 +794,7 @@ def converse(
         moot=moot,
         last=last,
         began=began,
+        judge=judge,
     )
     return room.hold()
 

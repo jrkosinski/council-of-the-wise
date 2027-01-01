@@ -7,6 +7,12 @@ its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- The judge in an open moot: `judge` works with `order: open`, reading once `every` of the seats'
+  turns have gone in since it last read, while they go on writing. Its line wakes the seats keeping quiet. The bench shows
+  when it's reading, and switches a moot with a judge to the open order
+
 ### Changed
 
 - Every example runs without a context pod. In `examples/three-voices` the third seat is an agent on

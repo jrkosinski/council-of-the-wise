@@ -3,6 +3,14 @@
 What building this uncovered and didn't settle, by date. An entry leaves once a decision record or
 a change answers it.
 
+## 2026-12-31
+
+- **Whether an open moot's judge speaks to a conversation that has moved on.** Seats post while it
+  reads, and its line goes in as written, with no second look. The turn's `read` says how far it had
+  read. If its lines come in stale, a second look like a seat's is the fix to try
+- **A judge's line wakes every quiet seat at once,** a call each. How often that's worth its cost
+  hasn't been measured; `scripts/judge_compare.py` has only been run on round-robin
+
 ## 2026-12-26
 
 - **Whether a blind first round changes where a moot ends.** It's built and tested on stand-ins; no
@@ -37,9 +45,6 @@ a change answers it.
 
 ## 2026-12-25
 
-- **The judge in an open moot.** The open order's seats post on threads with no turn count to read
-  after; a judge there would read on the clock or on a count of posts, and post on a thread of its
-  own. Refused for now
 - **The judge doesn't read the draft.** It's told the draft's name, and a Claude Code judge can't
   open the shared folder. It judges the conversation, and the draft only as the seats quote it
 - **A pass costs a call and leaves no trace in the transcript,** unless it changed the shared folder.

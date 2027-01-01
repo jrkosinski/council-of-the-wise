@@ -368,7 +368,7 @@ function showWriting() {
 }
 
 function doing(event) {
-  if (event.what === "writing" || event.what === "looking again") {
+  if (["writing", "looking again", "reading"].includes(event.what)) {  // reading: the judge
     writing[event.name] = event.what;
     pulse(event.name, "thinking");
   } else {

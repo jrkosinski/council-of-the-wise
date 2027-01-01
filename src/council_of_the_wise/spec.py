@@ -29,7 +29,7 @@
     draft: plan.md                  # a file in the shared folder that holds the moot's current
                                     # answer; each turn is shown it and says where it stands
     judge:                          # an agent out of the order that reads the moot and steers it
-      agent: agents/judge.yaml      # back to its question; in round-robin only
+      agent: agents/judge.yaml      # back to its question
       every: 6                      # read after this many of the seats' turns; required
       name: judge                   # how the transcript names it; "judge" when left out
 
@@ -62,7 +62,6 @@ DRAFT_NEEDS_SHARED = "'draft' is a file in the shared folder, and this moot has 
 DEFAULT_SHARED = "shared"  # beside the moot file
 DEFAULT_JUDGE = "judge"
 WHOLE_EVERY = "'judge.every' must be a whole number of turns, one or more"
-JUDGE_OPEN = "'judge' reads in round-robin only: an open moot has no turns to read after"
 MOST_MINUTES = 525_600.0 * 100  # a century: past that, a time limit is no limit
 
 KNOWN_KEYS = frozenset(
@@ -312,8 +311,6 @@ def parse_moot(data: object, *, path: Path | None = None) -> MootSpec:
         raise MootSpecError("'scribe' keeps the shared folder, and this moot has none")
     draft = _draft(mapping, shared)
     judge = _judge(mapping, folder)
-    if judge is not None and order == "open":
-        raise MootSpecError(JUDGE_OPEN)
     blind = mapping.get("blind_first_round", False)
     if not isinstance(blind, bool):
         raise MootSpecError("'blind_first_round' must be true or false")
