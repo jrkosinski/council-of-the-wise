@@ -413,21 +413,20 @@ def test_switching_needs_a_moot_running_and_an_order(bench: ui.Bench, with_you: 
     _until(bench, _over)
 
 
-def test_a_moot_with_a_judge_is_not_switched_to_open(
+def test_a_moot_with_a_judge_is_switched_to_open_and_keeps_it(
     bench: ui.Bench, with_you: Path, tmp_path: Path
 ) -> None:
-    from council_of_the_wise.spec import JUDGE_OPEN
-
     _write(
         tmp_path / "jude.yaml",
-        "name: jude\nbackend: scripted\ninstructions: x\noptions: {lines: [PASS, PASS]}\n",
+        "name: jude\nbackend: scripted\ninstructions: x\noptions: {lines: [Back to it.]}\n",
     )
     _write(with_you, with_you.read_text(encoding="utf-8") + "judge: {agent: jude.yaml, every: 2}\n")
     bench.start(str(with_you), pace=30)
     _until(bench, lambda es: len(_turns(es)) == 1)
-    assert bench.switch("open") == JUDGE_OPEN
-    assert "switching" not in _kinds(_events(bench))
-    assert bench.running
+    assert bench.switch("open") is None
+    events = _until(bench, lambda es: any(t.get("judge") for t in _turns(es)))
+    assert [(e["order"], e["judge"]) for e in _opened(events)] == [("open", "judge")]
+    assert {"kind": "doing", "name": "judge", "what": "reading"} in events
     bench.stop()
     over = _until(bench, _over)
     assert over[-1]["kind"] == "stopped"

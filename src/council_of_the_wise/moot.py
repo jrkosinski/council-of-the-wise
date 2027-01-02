@@ -410,8 +410,6 @@ def run(
     person's message comes in through `door`, and `doing` is told what each seat is doing. A
     person can take a seat in one only through a door.
     """
-    if spec.order == "open" and spec.judge is not None:  # as the bench may switch it
-        raise ValueError(judging.JUDGE_OPEN)
     seats = seats_for(spec, load)
     judge = next(iter(judges(spec, load)), None)
     if spec.order == "open" and door is None:  # before a terminal is asked for
@@ -479,6 +477,7 @@ def run(
                 moot=moot,
                 last=last,
                 began=began,
+                judge=judge,
             )
             taken, failed, stopped_by, unseated = (
                 held.turns,
@@ -489,12 +488,15 @@ def run(
         so_far = list(earlier)  # the turns so far, for when the judge reads
         persons = {s.name for s in seats if s.agent.spec.backend == sharing.PERSON}
         blind_round, said_so_far = blinding(spec, earlier, persons), spoken(earlier)
+        # Turns taken in the open order may have passed a read by: it's made first
+        catch_up = judging.open_tail(earlier, persons) and judging.owed(spec.judge, earlier)
         turn = before + 1 if spec.order == "round-robin" else most + 1
         while turn <= most:
             if out_of_time(spec, began, now()):
                 stopped_by = "time"
                 break
-            if judge is not None and turn < most and judging.due(spec.judge, so_far):
+            reads, catch_up = catch_up or judging.due(spec.judge, so_far), False
+            if judge is not None and turn < most and reads:
                 try:
                     read = _read(spec, turn, now(), judge, messages, folder, last, using)
                 except StopRequested:

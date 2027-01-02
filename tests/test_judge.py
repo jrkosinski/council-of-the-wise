@@ -21,6 +21,7 @@ from agent_commons import (
 )
 
 from council_of_the_wise import Record, StopRequested, Transcript, read_moot, run
+from council_of_the_wise import judge as judging
 from council_of_the_wise.judge import Judge, note
 from council_of_the_wise.moot import MootCannotRunError, participants_of
 from council_of_the_wise.spec import MootSpec, MootSpecError, parse_moot
@@ -76,9 +77,9 @@ def test_a_judge_that_cannot_be_used_is_refused(judge: object) -> None:
         parse_moot(_data(judge=judge))
 
 
-def test_an_open_moot_with_a_judge_is_refused() -> None:
-    with pytest.raises(MootSpecError, match="round-robin"):
-        parse_moot(_data(order="open", judge={"agent": "/j.yaml", "every": 2}))
+def test_an_open_moot_can_have_a_judge() -> None:
+    spec = parse_moot(_data(order="open", judge={"agent": "/j.yaml", "every": 2}))
+    assert spec.judge == Judge(agent=Path("/j.yaml"), every=2)
 
 
 def test_the_judge_is_told_its_job_and_the_question() -> None:
@@ -316,6 +317,47 @@ def test_a_moot_that_goes_on_reads_where_it_would_have(tmp_path: Path) -> None:
     ]
 
 
+def _taken(folder: Path, speakers: Sequence[str], *, in_the_open: bool) -> Transcript:
+    """A transcript of turns already taken, in the open order or in round-robin."""
+    transcript = Transcript(folder / "m.jsonl")
+    for turn, who in enumerate(speakers, 1):
+        read = turn - 1 if in_the_open else None
+        transcript.append(Record(moot="m", turn=turn, at="t", speaker=who, text="x", read=read))
+    return transcript
+
+
+def test_round_robin_gone_on_from_open_turns_makes_the_read_they_passed_by(tmp_path: Path) -> None:
+    transcript = _taken(tmp_path, ("ann", "bob", "ann"), in_the_open=True)
+    seen: Seen = []
+    lines = {"ann": [], "bob": ["b2"], "judge": ["s1"]}
+    run(_moot(tmp_path), transcript, load=_saying(lines, seen), turns=5)
+    assert [who for who, _, _ in seen] == ["judge", "bob"]
+    assert [(r.speaker, r.judge) for r in transcript][3:] == [("judge", True), ("bob", False)]
+
+
+def test_round_robin_gone_on_from_its_own_turns_reads_where_it_would_have(tmp_path: Path) -> None:
+    transcript = _taken(tmp_path, ("ann", "bob", "ann"), in_the_open=False)  # it passed at two
+    seen: Seen = []
+    lines = {"ann": ["a3"], "bob": ["b2", "b3"], "judge": ["PASS"]}
+    run(_moot(tmp_path), transcript, load=_saying(lines, seen), turns=6)
+    assert [who for who, _, _ in seen] == ["bob", "judge", "ann", "bob"]
+
+
+def test_what_the_judge_is_owed_is_counted_from_its_last_turn() -> None:
+    def record(turn: int, who: str, **more: Any) -> Record:
+        return Record(moot="m", turn=turn, at="t", speaker=who, text="x", **more)
+
+    judge = Judge(agent=Path("/j.yaml"), every=2, name="judge")
+    turns = [record(1, "ann", read=0), record(2, "bob", read=1), record(3, "judge", judge=True)]
+    assert (judging.read_at([]), judging.read_at(turns)) == (0, 2)
+    assert not judging.owed(judge, [*turns, record(4, "ann", read=3)])
+    assert judging.owed(judge, [*turns, record(4, "ann", read=3), record(5, "bob", read=4)])
+    assert not judging.owed(None, turns[:2])
+    assert judging.open_tail([*turns, record(4, "john")], people={"john"})
+    assert not judging.open_tail([*turns, record(4, "ann")])
+    assert not judging.open_tail([])
+
+
 def test_the_judge_needs_a_name_of_its_own(tmp_path: Path) -> None:
     spec = _moot(tmp_path, judge="  every: 2\n  name: ann\n")
     with pytest.raises(ValueError, match="judge"):
@@ -323,15 +365,6 @@ def test_the_judge_needs_a_name_of_its_own(tmp_path: Path) -> None:
     host = _moot(tmp_path, judge="  every: 2\n  name: host\n")
     with pytest.raises(ValueError, match="judge"):
         run(host, Transcript(tmp_path / "m.jsonl"), load=_saying({}, []))
-
-
-def test_an_open_moot_with_a_judge_is_refused_before_any_turn(tmp_path: Path) -> None:
-    spec = _moot(tmp_path)
-    opened = replace(spec, order="open")  # as the bench switches it
-    transcript = Transcript(tmp_path / "m.jsonl")
-    with pytest.raises(ValueError, match="round-robin"):
-        run(opened, transcript, load=_saying({}, []))
-    assert list(transcript) == []
 
 
 def test_the_check_loads_and_checks_the_judge(tmp_path: Path) -> None:
