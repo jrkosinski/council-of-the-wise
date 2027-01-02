@@ -18,6 +18,9 @@ its GitHub release notes.
 - Every example runs without a context pod. In `examples/three-voices` the third seat is an agent on
   Claude Code that reads this repo's decision records, and in `examples/the-records` the granted MCP
   server is a small one beside the moot file, which serves those and the open questions
+- A participant that loses its seat is said to lose "the seat", in the printed turn, the closing
+  line and the render, as the bench's page says. It was "its seat", written for agents, and a person
+  can lose one too
 
 ## [0.1.0] - 2026-12-26
 

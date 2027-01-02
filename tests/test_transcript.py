@@ -66,7 +66,7 @@ def test_render_shows_turns_actions_failures_and_the_tally() -> None:
 
 def test_render_says_when_a_failed_turn_costs_a_seat() -> None:
     record = Record(**{**FAILED.__dict__, "unseated": True})
-    assert "Failed: RuntimeError: b is out\n\nb loses its seat.\n" in render([record])
+    assert "Failed: RuntimeError: b is out\n\nb loses the seat.\n" in render([record])
     assert Record.from_json(record.to_json()) == record
 
 
