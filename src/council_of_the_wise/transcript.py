@@ -37,7 +37,7 @@ class Record:
     trace_id: str = ""
     span_id: str = ""
     format: int = field(default=FORMAT)
-    unseated: bool = False  # a failed turn that cost the speaker its seat
+    unseated: bool = False  # a failed turn that cost the speaker the seat
     shared: tuple[dict[str, str], ...] = ()  # what the turn changed in the shared folder; in an
     # open moot, what changed there since the turn before
     read: int | None = None  # in an open moot, the last turn its writer had read
@@ -178,7 +178,7 @@ def render(records: Iterable[Record]) -> str:
         if not t.ok:
             out.append(f"Failed: {t.error}")
             if t.unseated:
-                out.extend(["", f"{t.speaker} loses its seat."])
+                out.extend(["", f"{t.speaker} loses the seat."])
         else:  # quoted, so no line of a reply can pass for a turn's heading or the tally's rule
             out.extend(f"> {line}".rstrip() for line in t.text.splitlines() or [""])
         for action in t.actions:

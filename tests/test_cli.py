@@ -350,7 +350,7 @@ def test_a_failed_turn_is_printed_with_its_error(capsys: pytest.CaptureFixture[s
             unseated=True,
         )
     )
-    assert capsys.readouterr().out == "[4] archivist failed, and loses its seat: E\n"
+    assert capsys.readouterr().out == "[4] archivist failed, and loses the seat: E\n"
 
 
 def test_the_closing_line_names_who_lost_their_seats() -> None:
@@ -362,7 +362,7 @@ def test_the_closing_line_names_who_lost_their_seats() -> None:
         "9 turns, 4 failed, a and b lost their seats, stopped by turns; transcript t.jsonl"
     )
     one = replace(outcome, unseated=("a",))
-    assert "4 failed, a lost its seat, stopped" in _summary(one, Path("t.jsonl"))
+    assert "4 failed, a lost the seat, stopped" in _summary(one, Path("t.jsonl"))
     assert "4 failed, stopped" in _summary(replace(outcome, unseated=()), Path("t.jsonl"))
 
 
