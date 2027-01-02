@@ -405,7 +405,7 @@ function addTurn(record) {
   if (img) head.append(img);
   head.append(el("span", null, `[${record.turn}]`), el("b", null, record.speaker));
   if (record.turn > taken) { taken = record.turn; round = record.round || round; count(); }
-  const meta = [];
+  const meta = []; if (record.blind) meta.push("blind"); if (record.judge) meta.push("judge"); meta.push(...[record.blind ? "blind" : null, record.judge ? "judge" : null,];
   if (record.model) meta.push(record.model);
   if (record.input_tokens || record.output_tokens) meta.push(`${record.input_tokens} in, ${record.output_tokens} out`);
   if (meta.length) head.append(el("span", null, meta.join(" · ")));
